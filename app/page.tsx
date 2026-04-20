@@ -35,9 +35,11 @@ export default function Page() {
   const [taskText, setTaskText] = useState("")
   const [tasks, setTasks] = useState<Task[]>([])
   const [focusMinutes, setFocusMinutes] = useState(defaultMinutes)
+  const [rewardText, setRewardText] = useState("")
   const [durationSeconds, setDurationSeconds] = useState(defaultSeconds)
   const [secondsLeft, setSecondsLeft] = useState(defaultSeconds)
   const [isRunning, setIsRunning] = useState(false)
+  const [timerWasStarted, setTimerWasStarted] = useState(false)
 
   const progressPercent =
     durationSeconds === 0
@@ -45,6 +47,19 @@ export default function Page() {
       : ((durationSeconds - secondsLeft) / durationSeconds) * 100
   const completedTasks = tasks.filter((task) => task.completed).length
   const pendingTasks = tasks.length - completedTasks
+  const cleanReward = rewardText.trim()
+  const rewardEarned =
+    timerWasStarted &&
+    cleanReward.length > 0 &&
+    tasks.length > 0 &&
+    pendingTasks === 0 &&
+    secondsLeft > 0
+  const rewardMissed =
+    timerWasStarted &&
+    cleanReward.length > 0 &&
+    tasks.length > 0 &&
+    pendingTasks > 0 &&
+    secondsLeft === 0
 
   useEffect(() => {
     if (!isRunning || secondsLeft === 0) {
@@ -117,6 +132,7 @@ export default function Page() {
     setDurationSeconds(nextSeconds)
     setSecondsLeft(nextSeconds)
     setIsRunning(true)
+    setTimerWasStarted(true)
   }
 
   function resetTimer() {
@@ -125,12 +141,13 @@ export default function Page() {
     setDurationSeconds(nextSeconds)
     setSecondsLeft(nextSeconds)
     setIsRunning(false)
+    setTimerWasStarted(false)
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-violet-100 px-4 py-8 text-slate-900">
+    <main className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-violet-100 px-3 py-5 text-slate-900 sm:px-4 sm:py-8">
       <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-        <header className="rounded-lg border border-indigo-100 bg-white p-6 shadow-lg shadow-indigo-100">
+        <header className="rounded-lg border border-indigo-100 bg-white p-5 shadow-lg shadow-indigo-100 sm:p-6">
           <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
             Estudio rapido
           </p>
@@ -145,7 +162,7 @@ export default function Page() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-center">
+            <div className="grid w-full grid-cols-2 gap-3 text-center sm:w-auto">
               <div className="rounded-lg bg-indigo-50 px-4 py-3">
                 <p className="text-2xl font-bold text-indigo-700">
                   {pendingTasks}
@@ -215,13 +232,13 @@ export default function Page() {
                   {tasks.map((task, index) => (
                     <li
                       key={task.id}
-                      className={`flex items-center justify-between gap-3 rounded-lg border p-4 ${
+                      className={`flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${
                         task.completed
                           ? "border-violet-100 bg-violet-50"
                           : "border-indigo-100 bg-gradient-to-r from-white to-indigo-50"
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex w-full min-w-0 items-start gap-3 sm:items-center">
                         <label className="flex shrink-0 cursor-pointer items-center gap-3">
                           <input
                             type="checkbox"
@@ -255,7 +272,7 @@ export default function Page() {
                       <button
                         type="button"
                         onClick={() => deleteTask(task.id)}
-                        className="shrink-0 rounded-lg bg-red-500 px-3 py-2 text-sm font-semibold text-white hover:bg-red-600"
+                        className="w-full shrink-0 rounded-lg bg-red-500 px-3 py-2 text-sm font-semibold text-white hover:bg-red-600 sm:w-auto"
                       >
                         Eliminar
                       </button>
@@ -303,7 +320,7 @@ export default function Page() {
                     ? "Enfocate ahora"
                     : "Listo para iniciar"}
               </p>
-              <p className="mt-3 text-6xl font-bold text-white">
+              <p className="mt-3 text-5xl font-bold text-white sm:text-6xl">
                 {formatTime(secondsLeft)}
               </p>
               <div className="mt-6 h-3 overflow-hidden rounded-lg bg-white">
@@ -330,6 +347,58 @@ export default function Page() {
                 Reiniciar
               </button>
             </div>
+
+            <section className="mt-6 rounded-lg border border-indigo-100 bg-indigo-50 p-4">
+              <label
+                htmlFor="reward"
+                className="text-sm font-semibold text-slate-700"
+              >
+                Recompensa si completas todo a tiempo
+              </label>
+              <input
+                id="reward"
+                type="text"
+                value={rewardText}
+                onChange={(event) => setRewardText(event.target.value)}
+                placeholder="Ej: 15 minutos de descanso"
+                className="mt-3 min-h-12 w-full rounded-lg border border-indigo-200 bg-white px-4 text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+              />
+
+              {cleanReward.length === 0 ? (
+                <p className="mt-3 rounded-lg border border-dashed border-indigo-200 bg-white p-3 text-sm text-slate-500">
+                  Escribe una recompensa para motivarte durante el enfoque.
+                </p>
+              ) : (
+                <div
+                  className={`mt-3 rounded-lg border p-3 ${
+                    rewardEarned
+                      ? "border-violet-200 bg-violet-50"
+                      : rewardMissed
+                        ? "border-red-100 bg-red-50"
+                        : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <p
+                    className={`text-sm font-semibold ${
+                      rewardEarned
+                        ? "text-violet-700"
+                        : rewardMissed
+                          ? "text-red-600"
+                          : "text-indigo-700"
+                    }`}
+                  >
+                    {rewardEarned
+                      ? "Recompensa desbloqueada"
+                      : rewardMissed
+                        ? "Tiempo terminado"
+                        : "Recompensa pendiente"}
+                  </p>
+                  <p className="mt-1 break-words text-sm text-slate-600">
+                    {cleanReward}
+                  </p>
+                </div>
+              )}
+            </section>
           </section>
         </section>
       </section>
