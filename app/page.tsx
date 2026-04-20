@@ -31,6 +31,37 @@ function formatTime(totalSeconds: number) {
   )}`
 }
 
+function playFinishSound() {
+  const browserWindow = window as Window &
+    typeof globalThis & {
+      webkitAudioContext?: typeof AudioContext
+    }
+  const AudioContextClass =
+    browserWindow.AudioContext || browserWindow.webkitAudioContext
+
+  if (!AudioContextClass) {
+    return
+  }
+
+  const audioContext = new AudioContextClass()
+  const oscillator = audioContext.createOscillator()
+  const gainNode = audioContext.createGain()
+
+  oscillator.connect(gainNode)
+  gainNode.connect(audioContext.destination)
+
+  oscillator.frequency.setValueAtTime(880, audioContext.currentTime)
+  oscillator.type = "sine"
+  gainNode.gain.setValueAtTime(0.2, audioContext.currentTime)
+  gainNode.gain.exponentialRampToValueAtTime(
+    0.01,
+    audioContext.currentTime + 0.5
+  )
+
+  oscillator.start()
+  oscillator.stop(audioContext.currentTime + 0.5)
+}
+
 export default function Page() {
   const [taskText, setTaskText] = useState("")
   const [tasks, setTasks] = useState<Task[]>([])
@@ -69,6 +100,7 @@ export default function Page() {
     const timer = window.setTimeout(() => {
       setSecondsLeft((currentSeconds) => {
         if (currentSeconds <= 1) {
+          playFinishSound()
           setIsRunning(false)
           return 0
         }
