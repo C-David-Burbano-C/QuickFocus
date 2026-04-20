@@ -8,8 +8,57 @@ type Task = {
   text: string
 }
 
+type StoredQuickFocusData = {
+  focusMinutes?: string
+  rewardText?: string
+  tasks?: Task[]
+}
+
 const defaultMinutes = "25"
 const defaultSeconds = 25 * 60
+const storageKey = "quick-focus-data"
+
+function isTask(task: unknown): task is Task {
+  if (typeof task !== "object" || task === null) {
+    return false
+  }
+
+  const possibleTask = task as Partial<Task>
+
+  return (
+    typeof possibleTask.completed === "boolean" &&
+    typeof possibleTask.id === "number" &&
+    typeof possibleTask.text === "string"
+  )
+}
+
+function getStoredQuickFocusData() {
+  const storedData = window.localStorage.getItem(storageKey)
+
+  if (!storedData) {
+    return null
+  }
+
+  try {
+    const parsedData = JSON.parse(storedData) as StoredQuickFocusData
+
+    return {
+      focusMinutes:
+        typeof parsedData.focusMinutes === "string"
+          ? parsedData.focusMinutes
+          : undefined,
+      rewardText:
+        typeof parsedData.rewardText === "string"
+          ? parsedData.rewardText
+          : undefined,
+      tasks: Array.isArray(parsedData.tasks)
+        ? parsedData.tasks.filter(isTask)
+        : undefined,
+    }
+  } catch {
+    return null
+  }
+}
 
 function getSecondsFromMinutes(minutes: string) {
   const numberMinutes = Number(minutes)
@@ -71,6 +120,7 @@ export default function Page() {
   const [secondsLeft, setSecondsLeft] = useState(defaultSeconds)
   const [isRunning, setIsRunning] = useState(false)
   const [timerWasStarted, setTimerWasStarted] = useState(false)
+  const [isStorageReady, setIsStorageReady] = useState(false)
 
   const progressPercent =
     durationSeconds === 0
@@ -79,6 +129,7 @@ export default function Page() {
   const completedTasks = tasks.filter((task) => task.completed).length
   const pendingTasks = tasks.length - completedTasks
   const cleanReward = rewardText.trim()
+  const rewardIsLocked = isRunning
   const rewardEarned =
     timerWasStarted &&
     cleanReward.length > 0 &&
@@ -91,6 +142,47 @@ export default function Page() {
     tasks.length > 0 &&
     pendingTasks > 0 &&
     secondsLeft === 0
+
+  useEffect(() => {
+    const loadStoredDataTimer = window.setTimeout(() => {
+      const storedData = getStoredQuickFocusData()
+
+      if (storedData?.tasks) {
+        setTasks(storedData.tasks)
+      }
+
+      if (storedData?.focusMinutes) {
+        const storedSeconds = getSecondsFromMinutes(storedData.focusMinutes)
+
+        setFocusMinutes(storedData.focusMinutes)
+        setDurationSeconds(storedSeconds)
+        setSecondsLeft(storedSeconds)
+      }
+
+      if (storedData?.rewardText) {
+        setRewardText(storedData.rewardText)
+      }
+
+      setIsStorageReady(true)
+    }, 0)
+
+    return () => window.clearTimeout(loadStoredDataTimer)
+  }, [])
+
+  useEffect(() => {
+    if (!isStorageReady) {
+      return
+    }
+
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        focusMinutes,
+        rewardText,
+        tasks,
+      })
+    )
+  }, [focusMinutes, isStorageReady, rewardText, tasks])
 
   useEffect(() => {
     if (!isRunning || secondsLeft === 0) {
@@ -180,7 +272,7 @@ export default function Page() {
     <main className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-violet-100 px-3 py-5 text-slate-900 sm:px-4 sm:py-8">
       <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <header className="rounded-lg border border-indigo-100 bg-white p-5 shadow-lg shadow-indigo-100 sm:p-6">
-          <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
+          <p className="text-sm font-semibold tracking-wide text-indigo-600 uppercase">
             Estudio rapido
           </p>
           <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -199,9 +291,7 @@ export default function Page() {
                 <p className="text-2xl font-bold text-indigo-700">
                   {pendingTasks}
                 </p>
-                <p className="text-xs font-medium text-slate-500">
-                  Pendientes
-                </p>
+                <p className="text-xs font-medium text-slate-500">Pendientes</p>
               </div>
               <div className="rounded-lg bg-violet-50 px-4 py-3">
                 <p className="text-2xl font-bold text-violet-700">
@@ -292,7 +382,7 @@ export default function Page() {
                         <button
                           type="button"
                           onClick={() => toggleTask(task.id)}
-                          className={`min-w-0 break-words text-left text-sm font-medium ${
+                          className={`min-w-0 text-left text-sm font-medium break-words ${
                             task.completed
                               ? "text-slate-400 line-through"
                               : "text-slate-700"
@@ -316,7 +406,7 @@ export default function Page() {
           </div>
 
           <section className="rounded-lg border border-indigo-100 bg-white p-6 shadow-lg shadow-indigo-100 lg:col-span-2">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
+            <p className="text-sm font-semibold tracking-wide text-indigo-600 uppercase">
               Temporizador
             </p>
             <h2 className="mt-2 text-2xl font-bold text-slate-800">
@@ -393,12 +483,15 @@ export default function Page() {
                 value={rewardText}
                 onChange={(event) => setRewardText(event.target.value)}
                 placeholder="Ej: 15 minutos de descanso"
-                className="mt-3 min-h-12 w-full rounded-lg border border-indigo-200 bg-white px-4 text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+                disabled={rewardIsLocked}
+                className="mt-3 min-h-12 w-full rounded-lg border border-indigo-200 bg-white px-4 text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
               />
 
               {cleanReward.length === 0 ? (
                 <p className="mt-3 rounded-lg border border-dashed border-indigo-200 bg-white p-3 text-sm text-slate-500">
-                  Escribe una recompensa para motivarte durante el enfoque.
+                  {rewardIsLocked
+                    ? "La recompensa esta bloqueada mientras el tiempo esta corriendo."
+                    : "Escribe una recompensa para motivarte durante el enfoque."}
                 </p>
               ) : (
                 <div
@@ -423,11 +516,19 @@ export default function Page() {
                       ? "Recompensa desbloqueada"
                       : rewardMissed
                         ? "Tiempo terminado"
-                        : "Recompensa pendiente"}
+                        : rewardIsLocked
+                          ? "Recompensa bloqueada"
+                          : "Recompensa pendiente"}
                   </p>
-                  <p className="mt-1 break-words text-sm text-slate-600">
+                  <p className="mt-1 text-sm break-words text-slate-600">
                     {cleanReward}
                   </p>
+                  {rewardIsLocked ? (
+                    <p className="mt-2 text-xs font-medium text-slate-500">
+                      Se desbloquea cuando el temporizador termina o al
+                      reiniciar.
+                    </p>
+                  ) : null}
                 </div>
               )}
             </section>
